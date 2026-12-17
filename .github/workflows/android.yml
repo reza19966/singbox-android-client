@@ -10,11 +10,62 @@ permissions:
   contents: read
 
 jobs:
+  build-libbox:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out sing-box source
+        uses: actions/checkout@v5
+        with:
+          repository: SagerNet/sing-box
+          ref: v1.14.9
+          path: sing-box-source
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.26.11
+          cache-dependency-path: sing-box-source/go.sum
+
+      - name: Set up Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+
+      - name: Build arm64 libbox
+        working-directory: sing-box-source
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          make lib_install
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          go run ./cmd/internal/build_libbox -target android -platform android/arm64
+
+      - name: Upload libbox AAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: libbox-android-arm64
+          path: sing-box-source/libbox.aar
+          if-no-files-found: error
+
   build:
     runs-on: ubuntu-latest
+    needs: build-libbox
     steps:
       - name: Check out source
         uses: actions/checkout@v5
+
+      - name: Download libbox AAR
+        uses: actions/download-artifact@v4
+        with:
+          name: libbox-android-arm64
+          path: app/libs
 
       - name: Set up Java
         uses: actions/setup-java@v5
